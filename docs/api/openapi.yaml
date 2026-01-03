@@ -1,0 +1,226 @@
+openapi: 3.0.3
+info:
+  title: Code Review Agent API
+  version: 1.0.0
+  description: |
+    AI-powered code review agent API that integrates with GitHub webhooks
+    to automatically review pull requests using Claude and vector-based
+    code context retrieval.
+
+    ## Authentication
+
+    GitHub webhook endpoints require signature verification using the
+    `GITHUB_WEBHOOK_SECRET` environment variable.
+
+    ## Architecture
+
+    The API receives GitHub webhook events, queues review jobs via BullMQ/Redis,
+    and processes them asynchronously using the AgentRunner.
+
+servers:
+  - url: http://localhost:3000
+    description: Local development server
+
+paths:
+  /health:
+    get:
+      summary: Health check endpoint
+      description: Returns the current health status of the review bot service
+      operationId: healthCheck
+      tags:
+        - System
+      responses:
+        '200':
+          description: Service is healthy
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HealthResponse'
+              example:
+                status: ok
+                timestamp: "2024-01-15T10:30:00.000Z"
+
+  /webhook/github:
+    post:
+      summary: GitHub webhook endpoint
+      description: |
+        Receives GitHub webhook events for pull request reviews.
+
+        Supported events:
+        - `pull_request.opened` - New PR opened
+        - `pull_request.synchronize` - New commits pushed to PR
+        - `pull_request.reopened` - PR reopened
+
+        The webhook payload is validated using the `X-Hub-Signature-256` header.
+      operationId: githubWebhook
+      tags:
+        - Webhooks
+      parameters:
+        - name: X-GitHub-Event
+          in: header
+          required: true
+          schema:
+            type: string
+          description: GitHub event type (e.g., pull_request)
+        - name: X-Hub-Signature-256
+          in: header
+          required: true
+          schema:
+            type: string
+          description: HMAC hex digest of the payload
+        - name: X-GitHub-Delivery
+          in: header
+          required: true
+          schema:
+            type: string
+            format: uuid
+          description: Unique identifier for this delivery
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/GitHubWebhookPayload'
+      responses:
+        '200':
+          description: Webhook received and queued for processing
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WebhookResponse'
+              example:
+                received: true
+        '400':
+          description: Invalid payload or signature
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: Internal server error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+components:
+  schemas:
+    HealthResponse:
+      type: object
+      required:
+        - status
+        - timestamp
+      properties:
+        status:
+          type: string
+          enum: [ok, degraded, error]
+          description: Current health status
+        timestamp:
+          type: string
+          format: date-time
+          description: Current server time
+
+    WebhookResponse:
+      type: object
+      required:
+        - received
+      properties:
+        received:
+          type: boolean
+          description: Whether the webhook was successfully received
+        jobId:
+          type: string
+          description: ID of the queued review job (if applicable)
+
+    ErrorResponse:
+      type: object
+      required:
+        - error
+      properties:
+        error:
+          type: string
+          description: Error message
+
+    GitHubWebhookPayload:
+      type: object
+      description: GitHub pull request webhook payload
+      properties:
+        action:
+          type: string
+          enum: [opened, synchronize, reopened, closed]
+        number:
+          type: integer
+          description: PR number
+        pull_request:
+          $ref: '#/components/schemas/PullRequest'
+        repository:
+          $ref: '#/components/schemas/Repository'
+        sender:
+          $ref: '#/components/schemas/User'
+
+    PullRequest:
+      type: object
+      properties:
+        id:
+          type: integer
+        number:
+          type: integer
+        title:
+          type: string
+        body:
+          type: string
+        state:
+          type: string
+          enum: [open, closed]
+        head:
+          type: object
+          properties:
+            ref:
+              type: string
+            sha:
+              type: string
+        base:
+          type: object
+          properties:
+            ref:
+              type: string
+            sha:
+              type: string
+        user:
+          $ref: '#/components/schemas/User'
+
+    Repository:
+      type: object
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+        full_name:
+          type: string
+        owner:
+          $ref: '#/components/schemas/User'
+
+    User:
+      type: object
+      properties:
+        id:
+          type: integer
+        login:
+          type: string
+        type:
+          type: string
+          enum: [User, Bot, Organization]
+
+  securitySchemes:
+    webhookSignature:
+      type: apiKey
+      in: header
+      name: X-Hub-Signature-256
+      description: HMAC-SHA256 signature of the payload
+
+tags:
+  - name: System
+    description: System health and status endpoints
+  - name: Webhooks
+    description: Webhook endpoints for external integrations

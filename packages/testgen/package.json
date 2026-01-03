@@ -1,0 +1,21 @@
+{
+  "name": "@code-review-agent/testgen",
+  "version": "1.0.0",
+  "type": "module",
+  "bin": {
+    "testgen": "./dist/cli/index.js"
+  },
+  "scripts": {
+    "build": "bun run tsc",
+    "dev": "bun --watch src/cli/index.ts",
+    "test": "bun test",
+    "clean": "rm -rf dist"
+  },
+  "dependencies": {
+    "@code-review-agent/core": "*",
+    "chalk": "^5.4.1",
+    "commander": "^13.0.0",
+    "dotenv": "^16.4.7",
+    "ora": "^8.1.1"
+  }
+}

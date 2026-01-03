@@ -1,0 +1,24 @@
+{
+  "name": "@code-review-agent/embedder",
+  "version": "1.0.0",
+  "type": "module",
+  "bin": {
+    "embedder": "./dist/index.js"
+  },
+  "scripts": {
+    "build": "bun run tsc",
+    "dev": "bun --watch src/index.ts",
+    "test": "bun test",
+    "clean": "rm -rf dist"
+  },
+  "dependencies": {
+    "@code-review-agent/core": "*",
+    "@octokit/rest": "^21.1.0",
+    "chalk": "^5.4.1",
+    "commander": "^13.0.0",
+    "dotenv": "^16.4.7",
+    "glob": "^11.0.0",
+    "ora": "^8.1.1",
+    "p-limit": "^6.2.0"
+  }
+}
